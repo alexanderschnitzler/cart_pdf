@@ -98,16 +98,17 @@ readonly class PdfService implements DocumentRenderServiceInterface
     public function renderDocument(OrderItem $orderItem, string $pdfType): string
     {
         $pdfType .= 'Pdf';
-        $variables = $this->eventDispatcher
-            ->dispatch(new BeforeDocumentRenderedEvent($orderItem, $pdfType))
-            ->getVariables();
         $pdfSettings = $this->configuration[$pdfType] ?? [];
         $pdfSettings = is_array($pdfSettings) ? $pdfSettings : [];
+        $event = $this->eventDispatcher
+            ->dispatch(new BeforeDocumentRenderedEvent($orderItem, $pdfType, $pdfSettings));
+        $variables = $event->getVariables();
+        $pdfSettings = $event->getSettings();
         $pdfDemand = PdfDemand::createFromSettings($pdfSettings);
 
         $pdf = TcpdfWrapper::createWithTypeAndSettings(
             $pdfType,
-            $this->configuration,
+            [$pdfType => $pdfSettings],
         );
 
         foreach ($pdfSettings['header']['html'] ?? [] as $partName => $partConfig) {
@@ -215,7 +216,7 @@ readonly class PdfService implements DocumentRenderServiceInterface
             }
         }
 
-        $this->renderCart($pdf, $orderItem, $pdfType, $variables);
+        $this->renderCart($pdf, $orderItem, $pdfType, $variables, $pdfSettings);
 
         if (is_array($pdfSettings['body']['after']['html'] ?? null)) {
             foreach ($pdfSettings['body']['after']['html'] as $partName => $partConfig) {
@@ -257,9 +258,9 @@ readonly class PdfService implements DocumentRenderServiceInterface
         }
     }
 
-    private function renderCart(TcpdfWrapper $pdf, OrderItem $orderItem, string $pdfType, array $variables): void
+    private function renderCart(TcpdfWrapper $pdf, OrderItem $orderItem, string $pdfType, array $variables, array $pdfSettings): void
     {
-        $config = $this->configuration[$pdfType]['body']['order'] ?? [];
+        $config = $pdfSettings['body']['order'] ?? [];
         $config['height'] = 0;
 
         if (empty($config['spacingY']) && empty($config['positionY'])) {
@@ -268,7 +269,7 @@ readonly class PdfService implements DocumentRenderServiceInterface
 
         $headerOut = $this->renderCartHeader($orderItem, $pdfType, $variables);
         $bodyOut = $this->renderCartBody($orderItem, $pdfType, $variables);
-        $footerOut = $this->renderCartFooter($orderItem, $pdfType, $variables);
+        $footerOut = $this->renderCartFooter($orderItem, $pdfType, $variables, $pdfSettings);
 
         $content = '<table cellpadding="3">' . $headerOut . $bodyOut . $footerOut . '</table>';
 
@@ -303,11 +304,11 @@ readonly class PdfService implements DocumentRenderServiceInterface
         return $bodyOut;
     }
 
-    private function renderCartFooter(OrderItem $orderItem, string $pdfType, array $variables): string
+    private function renderCartFooter(OrderItem $orderItem, string $pdfType, array $variables, array $pdfSettings): string
     {
         $view = $this->getStandaloneView();
         $view->assignMultiple($variables);
-        $view->assign('orderSettings', $this->configuration[$pdfType]['body']['order']);
+        $view->assign('orderSettings', $pdfSettings['body']['order']);
         $view->assign('orderItem', $orderItem);
         $footer = $view->render('/' . ucfirst($pdfType) . '/Order/Footer');
 

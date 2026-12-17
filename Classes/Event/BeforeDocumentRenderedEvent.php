@@ -17,6 +17,7 @@ use Extcode\Cart\Domain\Model\Order\Item as OrderItem;
  * Dispatched at the start of PdfService::renderDocument().
  * Variables assigned here are available in every template part of the document
  * (header, footer, letterhead, body and order parts).
+ * The settings are those of this PDF type (plugin.tx_cartpdf.<pdfType>); listeners may change them for this document only.
  */
 final class BeforeDocumentRenderedEvent
 {
@@ -25,6 +26,7 @@ final class BeforeDocumentRenderedEvent
     public function __construct(
         private readonly OrderItem $orderItem,
         private readonly string $pdfType,
+        private array $settings = [],
     ) {}
 
     public function getOrderItem(): OrderItem
@@ -45,5 +47,15 @@ final class BeforeDocumentRenderedEvent
     public function getVariables(): array
     {
         return $this->variables;
+    }
+
+    public function getSettings(): array
+    {
+        return $this->settings;
+    }
+
+    public function setSettings(array $settings): void
+    {
+        $this->settings = $settings;
     }
 }
